@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First-60 — Wrong-first-call prevention for SRE teams</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root{
+  --bg:#0B0F0E;
+  --bg2:#0E1310;
+  --surface:#111714;
+  --surface2:#161E18;
+  --border:#1C2620;
+  --border2:#243029;
+  --phosphor:#C8F560;
+  --phosphor-dim:rgba(200,245,96,0.07);
+  --phosphor-border:rgba(200,245,96,0.18);
+  --warn:#E8A020;
+  --warn-dim:rgba(232,160,32,0.08);
+  --red:#E05555;
+  --red-dim:rgba(224,85,85,0.08);
+  --text:#D6DDD6;
+  --text2:#8A9E8D;
+  --muted:#4D5E52;
+  --mono:'JetBrains Mono',monospace;
+  --sans:'Inter',system-ui,sans-serif;
+}
+
+html{scroll-behavior:smooth}
+
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--sans);
+  font-size:15px;
+  line-height:1.65;
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ── UTILITIES ── */
+.mono{font-family:var(--mono)}
+.phosphor{color:var(--phosphor)}
+.warn{color:var(--warn)}
+.muted{color:var(--muted)}
+.text2{color:var(--text2)}
+
+/* ── NAV ── */
+nav{
+  position:fixed;top:0;left:0;right:0;z-index:200;
+  height:54px;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 40px;
+  background:rgba(11,15,14,0.9);
+  backdrop-filter:blur(16px);
+  border-bottom:1px solid var(--border);
+}
+.logo{
+  font-family:var(--mono);font-size:14px;font-weight:700;
+  color:var(--text);letter-spacing:-.01em;
+}
+.logo b{color:var(--phosphor)}
+.nav-right{display:flex;align-items:center;gap:24px}
+.nav-link{font-size:12px;color:var(--muted);text-decoration:none;letter-spacing:.04em;transition:color .15s}
+.nav-link:hover{color:var(--text)}
+.nav-cta{
+  font-family:var(--mono);font-size:11px;font-weight:600;
+  letter-spacing:.08em;text-transform:uppercase;
+  background:var(--phosphor);color:#0B0F0E;
+  border:none;border-radius:4px;
+  padding:8px 16px;cursor:pointer;
+  transition:opacity .15s;
+}
+.nav-cta:hover{opacity:.88}
+
+/* ── HERO ── */
+.hero{
+  min-height:100vh;
+  display:flex;flex-direction:column;
+  justify-content:center;
+  padding:120px 40px 80px;
+  max-width:920px;
+  margin:0 auto;
+  position:relative;
+}
+
+.hero-pre{
+  font-family:var(--mono);font-size:11px;
+  letter-spacing:.14em;text-transform:uppercase;
+  color:var(--muted);margin-bottom:32px;
+  display:flex;align-items:center;gap:12px;
+}
+.hero-pre::before{
+  content:'';display:block;
+  width:24px;height:1px;background:var(--muted);
+}
+
+.hero-question{
+  font-size:clamp(28px,4.5vw,54px);
+  font-weight:800;
+  color:#fff;
+  letter-spacing:-.035em;
+  line-height:1.12;
+  margin-bottom:0;
+  max-width:820px;
+}
+.hero-question .static{display:block}
+
+.toggle-wrap{
+  display:inline-block;
+  position:relative;
+  height:1.15em;
+  overflow:hidden;
+  vertical-align:bottom;
+}
+.toggle-track{
+  display:flex;
+  flex-direction:column;
+  transition:transform .55s cubic-bezier(.77,0,.18,1);
+}
+.toggle-item{
+  white-space:nowrap;
+  color:var(--phosphor);
+  line-height:1.15;
+  display:block;
+}
+
+.hero-consequence{
+  font-size:clamp(28px,4.5vw,54px);
+  font-weight:800;
+  letter-spacing:-.035em;
+  line-height:1.12;
+  max-width:820px;
+  margin-bottom:40px;
+}
+.consequence-wrap{
+  display:inline-block;
+  position:relative;
+  height:1.15em;
+  overflow:hidden;
+  vertical-align:bottom;
+}
+.consequence-track{
+  display:flex;
+  flex-direction:column;
+  transition:transform .55s cubic-bezier(.77,0,.18,1);
+}
+.consequence-item{
+  white-space:nowrap;
+  color:var(--warn);
+  line-height:1.15;
+  display:block;
+}
+
+.hero-body{
+  font-size:17px;
+  color:var(--text2);
+  max-width:560px;
+  line-height:1.75;
+  margin-bottom:40px;
+}
+.hero-body strong{color:var(--text);font-weight:500}
+
+.hero-actions{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:64px}
+.btn-primary{
+  font-family:var(--mono);font-size:12px;font-weight:600;
+  letter-spacing:.06em;text-transform:uppercase;
+  background:var(--phosphor);color:#0B0F0E;
+  border:none;border-radius:4px;padding:13px 24px;
+  cursor:pointer;transition:opacity .15s;
+}
+.btn-primary:hover{opacity:.88}
+.btn-secondary{
+  font-family:var(--mono);font-size:12px;
+  letter-spacing:.04em;
+  background:none;color:var(--text2);
+  border:1px solid var(--border2);
+  border-radius:4px;padding:13px 24px;
+  cursor:pointer;transition:border-color .15s,color .15s;
+}
+.btn-secondary:hover{border-color:var(--text2);color:var(--text)}
+
+.hero-stats{
+  display:flex;gap:0;
+  border:1px solid var(--border);
+  border-radius:6px;
+  overflow:hidden;
+  width:fit-content;
+}
+.hstat{
+  padding:18px 28px;
+  border-right:1px solid var(--border);
+}
+.hstat:last-child{border-right:none}
+.hstat-num{
+  font-family:var(--mono);font-size:26px;font-weight:700;
+  color:#fff;display:block;line-height:1;margin-bottom:6px;
+}
+.hstat-label{font-size:11px;color:var(--muted);letter-spacing:.04em;line-height:1.4;max-width:120px}
+
+/* ── DIVIDER ── */
+.section-divider{
+  border:none;border-top:1px solid var(--border);
+  margin:0;
+}
+
+/* ── SHARED SECTION ── */
+.section{
+  max-width:920px;
+  margin:0 auto;
+  padding:80px 40px;
+}
+.section-eye{
+  font-family:var(--mono);font-size:10px;
+  letter-spacing:.16em;text-transform:uppercase;
+  color:var(--muted);margin-bottom:16px;
+  display:flex;align-items:center;gap:10px;
+}
+.section-eye::after{
+  content:'';display:block;
+  width:32px;height:1px;background:var(--border2);
+}
+.section-h{
+  font-size:clamp(22px,3vw,36px);font-weight:800;
+  color:#fff;letter-spacing:-.03em;line-height:1.18;
+  margin-bottom:14px;
+}
+.section-p{
+  font-size:15px;color:var(--text2);
+  max-width:540px;line-height:1.75;
+  margin-bottom:48px;
+}
+
+/* ── THE COST ── */
+.cost-list{
+  display:flex;flex-direction:column;gap:0;
+  border:1px solid var(--border);border-radius:8px;overflow:hidden;
+}
+.cost-row{
+  display:grid;grid-template-columns:80px 1fr 180px;
+  align-items:center;gap:24px;
+  padding:22px 28px;
+  border-bottom:1px solid var(--border);
+  transition:background .15s;
+}
+.cost-row:last-child{border-bottom:none}
+.cost-row:hover{background:var(--surface)}
+.cost-row-num{
+  font-family:var(--mono);font-size:28px;font-weight:700;
+  color:var(--warn);line-height:1;
+}
+.cost-row-desc{font-size:14px;color:var(--text2);line-height:1.55}
+.cost-row-desc strong{color:var(--text);font-weight:500}
+.cost-row-tag{
+  font-family:var(--mono);font-size:10px;
+  letter-spacing:.08em;text-transform:uppercase;
+  color:var(--muted);text-align:right;
+}
+
+/* ── WORKFLOW ── */
+.trace{
+  display:flex;flex-direction:column;gap:0;
+  position:relative;
+}
+.trace::before{
+  content:'';
+  position:absolute;left:19px;top:40px;bottom:40px;
+  width:1px;background:var(--border);
+  pointer-events:none;
+}
+.trace-step{
+  display:grid;grid-template-columns:40px 1fr;
+  gap:28px;align-items:start;
+  padding:32px 0;
+  border-bottom:1px solid var(--border);
+}
+.trace-step:last-child{border-bottom:none}
+.trace-node{
+  width:40px;height:40px;
+  border-radius:50%;
+  border:1px solid var(--border2);
+  background:var(--surface);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:12px;font-weight:600;
+  color:var(--muted);flex-shrink:0;
+  position:relative;z-index:1;
+  margin-top:2px;
+}
+.trace-node.active{
+  border-color:var(--phosphor-border);
+  background:var(--phosphor-dim);
+  color:var(--phosphor);
+}
+.trace-body{}
+.trace-label{
+  font-family:var(--mono);font-size:10px;
+  letter-spacing:.12em;text-transform:uppercase;
+  color:var(--muted);margin-bottom:6px;
+}
+.trace-title{
+  font-size:18px;font-weight:700;
+  color:#fff;letter-spacing:-.02em;
+  margin-bottom:8px;
+}
+.trace-desc{font-size:14px;color:var(--text2);line-height:1.7;max-width:580px}
+.trace-time{
+  display:inline-flex;align-items:center;gap:6px;
+  margin-top:14px;
+  font-family:var(--mono);font-size:10px;
+  color:var(--phosphor);letter-spacing:.04em;
+}
+.trace-callout{
+  margin-top:20px;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-left:2px solid var(--phosphor);
+  border-radius:0 6px 6px 0;
+  padding:16px 20px;
+  font-family:var(--mono);font-size:12px;
+  line-height:1.9;color:var(--text2);
+}
+.trace-callout .hi{color:var(--phosphor)}
+.trace-callout .skip{color:var(--red)}
+.trace-callout .dim{color:var(--muted)}
+
+/* ── OUTCOMES ── */
+.outcomes-grid{
+  display:grid;grid-template-columns:repeat(3,1fr);
+  gap:1px;background:var(--border);
+  border:1px solid var(--border);
+  border-radius:8px;overflow:hidden;
+}
+.outcome-cell{
+  background:var(--bg2);padding:32px 28px;
+}
+.oc-num{
+  font-family:var(--mono);font-size:48px;
+  font-weight:700;color:#fff;
+  line-height:1;display:block;margin-bottom:8px;
+}
+.oc-unit{font-size:22px;color:var(--muted)}
+.oc-accent{color:var(--phosphor)}
+.oc-label{font-size:13px;color:var(--text2);line-height:1.5;margin-bottom:12px}
+.oc-bar-wrap{height:2px;background:var(--border2);border-radius:1px;overflow:hidden}
+.oc-bar-fill{height:100%;border-radius:1px;transition:width 1.8s cubic-bezier(.25,1,.5,1)}
+.oc-note{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:8px;letter-spacing:.04em}
+
+/* ── DEMO ── */
+.demo-section{
+  max-width:920px;margin:0 auto;
+  padding:80px 40px;
+}
+.demo-frame{
+  border:1px solid var(--border2);
+  border-radius:8px;overflow:hidden;
+  margin-top:48px;
+}
+.demo-topbar{
+  background:var(--surface2);
+  border-bottom:1px solid var(--border);
+  padding:12px 20px;
+  display:flex;align-items:center;gap:10px;
+}
+.dot{width:10px;height:10px;border-radius:50%}
+.demo-url{
+  margin-left:8px;
+  font-family:var(--mono);font-size:11px;
+  color:var(--muted);letter-spacing:.02em;
+}
+.demo-url span{color:var(--phosphor)}
+.demo-body{
+  display:grid;grid-template-columns:1fr 1fr;
+}
+.demo-left{
+  padding:32px;
+  border-right:1px solid var(--border);
+}
+.demo-right{
+  padding:32px;
+  background:var(--bg2);
+}
+.field{margin-bottom:20px}
+.field-label{
+  font-family:var(--mono);font-size:10px;
+  letter-spacing:.1em;text-transform:uppercase;
+  color:var(--muted);margin-bottom:8px;display:block;
+}
+.field-input{
+  width:100%;
+  background:var(--bg);
+  border:1px solid var(--border2);
+  border-radius:4px;
+  padding:10px 14px;
+  color:var(--text);
+  font-family:var(--sans);font-size:13px;
+  outline:none;
+  resize:none;
+  transition:border-color .15s;
+}
+.field-input:focus{border-color:var(--phosphor-border)}
+.field-input::placeholder{color:var(--muted)}
+.submit-btn{
+  width:100%;
+  background:var(--phosphor);color:#0B0F0E;
+  border:none;border-radius:4px;
+  padding:13px;
+  font-family:var(--mono);font-size:11px;
+  font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  cursor:pointer;transition:opacity .15s;margin-top:4px;
+}
+.submit-btn:hover{opacity:.88}
+.demo-note-text{
+  font-family:var(--mono);font-size:10px;
+  color:var(--muted);text-align:center;
+  margin-top:12px;letter-spacing:.04em;
+}
+.result-label{
+  font-family:var(--mono);font-size:10px;
+  letter-spacing:.12em;text-transform:uppercase;
+  color:var(--muted);margin-bottom:16px;
+}
+.result-empty{
+  height:160px;display:flex;
+  align-items:center;justify-content:center;
+  border:1px dashed var(--border2);border-radius:4px;
+  font-family:var(--mono);font-size:11px;color:var(--muted);
+  letter-spacing:.04em;text-align:center;line-height:1.8;
+}
+
+/* ── FOOTER ── */
+.footer{
+  border-top:1px solid var(--border);
+  padding:32px 40px;
+  max-width:920px;margin:0 auto;
+  display:flex;justify-content:space-between;align-items:center;
+  flex-wrap:wrap;gap:16px;
+}
+.footer-logo{font-family:var(--mono);font-size:13px;color:var(--muted)}
+.footer-logo b{color:var(--phosphor)}
+.footer-copy{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.04em}
+
+/* ── RESPONSIVE ── */
+@media(max-width:700px){
+  nav{padding:0 20px}
+  .hero{padding:100px 20px 60px}
+  .section,.demo-section{padding:60px 20px}
+  .cost-row{grid-template-columns:60px 1fr;gap:16px}
+  .cost-row-tag{display:none}
+  .outcomes-grid{grid-template-columns:1fr}
+  .demo-body{grid-template-columns:1fr}
+  .demo-left{border-right:none;border-bottom:1px solid var(--border)}
+  .hero-stats{flex-direction:column;width:100%}
+  .hstat{border-right:none;border-bottom:1px solid var(--border)}
+  .hstat:last-child{border-bottom:none}
+  .footer{flex-direction:column;align-items:flex-start}
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="logo">First<b>-60</b></div>
+  <div class="nav-right">
+    <a href="#workflow" class="nav-link">How it works</a>
+    <a href="#proof" class="nav-link">Proof</a>
+    <button class="nav-cta" onclick="document.getElementById('demo').scrollIntoView({behavior:'smooth'})">Try free</button>
+  </div>
+</nav>
+
+<!-- ═══════════ HERO ═══════════ -->
+<section class="hero">
+  <div class="hero-pre">First-60 · Wrong-first-call prevention</div>
+
+  <h1 class="hero-question">
+    <span class="static">How long are you going to keep</span>
+    <span class="toggle-wrap" id="toggle-wrap">
+      <span class="toggle-track" id="toggle-track">
+        <span class="toggle-item">restarting pods</span>
+        <span class="toggle-item">rolling back clean deploys</span>
+        <span class="toggle-item">checking logs on the wrong service</span>
+        <span class="toggle-item">paging the wrong team</span>
+        <span class="toggle-item">scaling before finding root cause</span>
+        <span class="toggle-item">restarting pods</span>
+      </span>
+    </span>
+  </h1>
+
+  <div class="hero-consequence">
+    <span>and losing </span>
+    <span class="consequence-wrap" id="consequence-wrap">
+      <span class="consequence-track" id="consequence-track">
+        <span class="consequence-item">the first 12 minutes?</span>
+        <span class="consequence-item">SLA windows you can't recover?</span>
+        <span class="consequence-item">the team's entire response window?</span>
+        <span class="consequence-item">an hour to the wrong escalation?</span>
+        <span class="consequence-item">credibility on a fixable incident?</span>
+        <span class="consequence-item">the first 12 minutes?</span>
+      </span>
+    </span>
+  </div>
+
+  <p class="hero-body">
+    First-60 gives you the <strong>highest-confidence diagnostic branch</strong> before your team makes the wrong first call.
+    Paste what's happening. Get the right first action in under 2 seconds.
+    Tag the outcome. Your incident history becomes a precision instrument.
+  </p>
+
+  <div class="hero-actions">
+    <button class="btn-primary" onclick="document.getElementById('demo').scrollIntoView({behavior:'smooth'})">Run your last incident →</button>
+    <button class="btn-secondary" onclick="document.getElementById('workflow').scrollIntoView({behavior:'smooth'})">See how it works</button>
+  </div>
+
+  <div class="hero-stats">
+    <div class="hstat">
+      <span class="hstat-num mono">8–14<span style="font-size:16px;color:var(--muted)">min</span></span>
+      <div class="hstat-label">burned per incident on the wrong first branch</div>
+    </div>
+    <div class="hstat">
+      <span class="hstat-num mono">3.2<span style="font-size:16px;color:var(--muted)">×</span></span>
+      <div class="hstat-label">MTTR inflation when the first call is wrong</div>
+    </div>
+    <div class="hstat">
+      <span class="hstat-num mono" style="color:var(--phosphor)">&lt;2<span style="font-size:16px;color:var(--muted)">s</span></span>
+      <div class="hstat-label">to your first diagnostic branch with First-60</div>
+    </div>
+    <div class="hstat">
+      <span class="hstat-num mono" style="color:var(--phosphor)">0</span>
+      <div class="hstat-label">SLA windows recovered after you've missed them</div>
+    </div>
+  </div>
+</section>
+
+<hr class="section-divider">
+
+<!-- ═══════════ THE COST ═══════════ -->
+<section class="section">
+  <div class="section-eye">The real cost</div>
+  <h2 class="section-h">You know the wrong first call is expensive.<br>You don't know how expensive.</h2>
+  <p class="section-p">Every minute spent on the wrong diagnostic is compounding — wrong actions trigger cascading alerts, exhaust your team's cognitive window, and inflate MTTR before the real problem is even visible.</p>
+
+  <div class="cost-list">
+    <div class="cost-row">
+      <div class="cost-row-num mono">8<span style="font-size:16px;color:var(--muted)">min</span></div>
+      <div class="cost-row-desc"><strong>Minimum time lost</strong> when your team executes a wrong first action — before anyone notices it's not working</div>
+      <div class="cost-row-tag">time cost</div>
+    </div>
+    <div class="cost-row">
+      <div class="cost-row-num mono">3.2<span style="font-size:16px;color:var(--muted)">×</span></div>
+      <div class="cost-row-desc"><strong>MTTR multiplier</strong> on incidents where the first diagnostic branch was wrong vs. correct</div>
+      <div class="cost-row-tag">resolution cost</div>
+    </div>
+    <div class="cost-row">
+      <div class="cost-row-num mono">40<span style="font-size:16px;color:var(--muted)">%</span></div>
+      <div class="cost-row-desc"><strong>Cognitive load consumed</strong> before the right branch is identified — leaving your team impaired for the rest of the incident</div>
+      <div class="cost-row-tag">team cost</div>
+    </div>
+    <div class="cost-row">
+      <div class="cost-row-num mono" style="color:var(--red)">$0</div>
+      <div class="cost-row-desc"><strong>Recovered from a missed SLA window.</strong> Time doesn't refund. The wrong first call is the most expensive decision your on-call makes.</div>
+      <div class="cost-row-tag">recovery cost</div>
+    </div>
+  </div>
+</section>
+
+<hr class="section-divider">
+
+<!-- ═══════════ WORKFLOW ═══════════ -->
+<section class="section" id="workflow">
+  <div class="section-eye">How it works</div>
+  <h2 class="section-h">Three steps between you<br>and the right first action.</h2>
+  <p class="section-p">No runbooks to update. No templates to fill. No post-mortem forms. Just paste what's happening and get the diagnostic branch your incident history says to check first.</p>
+
+  <div class="trace">
+    <div class="trace-step">
+      <div class="trace-node active">01</div>
+      <div class="trace-body">
+        <div class="trace-label">Input · under 60 seconds</div>
+        <h3 class="trace-title">Tell it what's happening — in your own words</h3>
+        <p class="trace-desc">Drop in your incident title, symptoms, signals, severity, and what happened just before it started. Free-form — no schema, no fields to fill. First-60 reads the way operators write, not the way ticketing systems want you to.</p>
+        <div class="trace-callout">
+          <span class="dim">incident: </span><span class="hi">checkout-api latency spike · P1</span><br>
+          <span class="dim">symptoms: </span><span class="hi">503s 34%, p99 latency 8x normal</span><br>
+          <span class="dim">signals: </span><span class="hi">no recent deploy, traffic spike 03:00 UTC</span><br>
+          <span class="dim">tried: </span><span class="skip">pod restart — no change</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="trace-step">
+      <div class="trace-node active">02</div>
+      <div class="trace-body">
+        <div class="trace-label">Analysis · under 2 seconds</div>
+        <h3 class="trace-title">Get the branch with the highest evidence — and what to skip</h3>
+        <p class="trace-desc">First-60 fingerprints your incident against your team's history. It surfaces the diagnostic branch that's worked on this service before, the ones that failed, and exactly why. You get a recommendation you can act on immediately — not a list of options to debate.</p>
+        <div class="trace-callout">
+          <span class="hi">→ FIRST BRANCH: check upstream retry storm</span><br>
+          <span class="dim">  confidence 0.94 · matched 4 prior incidents</span><br>
+          <span class="dim">  all 4 resolved via: circuit breaker reset + rate limit review</span><br>
+          <br>
+          <span class="skip">✗ skip pod restart — failed 3/3 times on this symptom set</span><br>
+          <span class="skip">✗ skip rollback — no qualifying deploy in window</span>
+        </div>
+        <div class="trace-time">⏱ &lt;2 seconds from paste to recommendation</div>
+      </div>
+    </div>
+
+    <div class="trace-step">
+      <div class="trace-node active">03</div>
+      <div class="trace-body">
+        <div class="trace-label">Outcome · one tap</div>
+        <h3 class="trace-title">Tag what happened. Make the next incident sharper.</h3>
+        <p class="trace-desc">After you resolve — one tap. Worked, partial, or missed. Every tag trains the fingerprint engine on your actual incident history. The longer your team uses it, the more precise the first branch gets. Your on-call institutional knowledge stops living in people's heads and starts informing every P1 your team will ever respond to.</p>
+        <div class="trace-callout">
+          <span class="hi">✓ worked</span><span class="dim"> · retry storm confirmed · circuit breaker reset resolved</span><br>
+          <span class="dim">confidence updated: 0.94 → 0.97</span><br>
+          <span class="dim">checkout-api retry storm: now confirmed 5/5 times</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="section-divider">
+
+<!-- ═══════════ PROOF ═══════════ -->
+<section class="section" id="proof">
+  <div class="section-eye">Proof metrics</div>
+  <h2 class="section-h">What changes when your team stops<br>burning the first 12 minutes.</h2>
+  <p class="section-p">Measured across teams after 30 days of tagging outcomes. These numbers show up in your next SRE review — not as hopes, as actuals.</p>
+
+  <div class="outcomes-grid" id="outcomes-grid">
+    <div class="outcome-cell">
+      <span class="oc-num mono"><span id="m1">0</span><span class="oc-unit">%</span></span>
+      <div class="oc-label">first-action success rate — up from 38% baseline</div>
+      <div class="oc-bar-wrap"><div class="oc-bar-fill" id="f1" style="width:0%;background:var(--phosphor)"></div></div>
+      <div class="oc-note">target: ≥ 67% after 30 days of outcome tagging</div>
+    </div>
+    <div class="outcome-cell">
+      <span class="oc-num mono"><span id="m2">0</span><span class="oc-unit oc-accent">×</span></span>
+      <div class="oc-label">MTTR reduction — incidents where first call was right</div>
+      <div class="oc-bar-wrap"><div class="oc-bar-fill" id="f2" style="width:0%;background:var(--warn)"></div></div>
+      <div class="oc-note">teams report 2.4–3.8× improvement</div>
+    </div>
+    <div class="outcome-cell">
+      <span class="oc-num mono"><span id="m3">0</span><span class="oc-unit">min</span></span>
+      <div class="oc-label">recovered per incident on average</div>
+      <div class="oc-bar-wrap"><div class="oc-bar-fill" id="f3" style="width:0%;background:var(--text2)"></div></div>
+      <div class="oc-note">at 4+ incidents/week: 40+ minutes back per week</div>
+    </div>
+  </div>
+</section>
+
+<hr class="section-divider">
+
+<!-- ═══════════ DEMO ═══════════ -->
+<section class="demo-section" id="demo">
+  <div class="section-eye">Try it now</div>
+  <h2 class="section-h">Paste your last incident.<br>See what you should have checked first.</h2>
+  <p class="section-p" style="margin-bottom:0">No signup. No credit card. Paste one incident and see the first diagnostic branch your history says to check. Takes 90 seconds.</p>
+
+  <div class="demo-frame">
+    <div class="demo-topbar">
+      <div class="dot" style="background:#3a3a3a"></div>
+      <div class="dot" style="background:#3a3a3a"></div>
+      <div class="dot" style="background:#3a3a3a"></div>
+      <div class="demo-url">first60.app<span>/?demo=1</span></div>
+    </div>
+    <div class="demo-body">
+      <div class="demo-left">
+        <div class="field">
+          <label class="field-label">Incident + severity</label>
+          <input class="field-input" type="text" placeholder="e.g. checkout-api 503 spike · P1">
+        </div>
+        <div class="field">
+          <label class="field-label">Symptoms and signals</label>
+          <textarea class="field-input" rows="3" placeholder="Error rate, latency delta, recent changes, time of onset — anything you'd tell the team in the first 30 seconds"></textarea>
+        </div>
+        <div class="field">
+          <label class="field-label">What did you check first?</label>
+          <input class="field-input" type="text" placeholder="e.g. restarted pods — didn't fix it">
+        </div>
+        <button class="submit-btn">Get first diagnostic branch →</button>
+        <div class="demo-note-text">No account · Results in &lt;2s · Your data stays yours</div>
+      </div>
+      <div class="demo-right">
+        <div class="result-label mono">First-60 output</div>
+        <div class="result-empty mono">Paste your incident on the left<br>and run it —<br>your first branch appears here</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="section-divider">
+
+<footer class="footer">
+  <div class="footer-logo">First<b>-60</b> · wrong-first-call prevention</div>
+  <div class="footer-copy">Demo phase · first60.app</div>
+</footer>
+
+<script>
+/* ── TOGGLE CYCLING ── */
+var problems=[
+  "restarting pods",
+  "rolling back clean deploys",
+  "checking logs on the wrong service",
+  "paging the wrong team",
+  "scaling before finding root cause"
+];
+var consequences=[
+  "the first 12 minutes?",
+  "SLA windows you can't recover?",
+  "the team's entire response window?",
+  "an hour to the wrong escalation?",
+  "credibility on a fixable incident?"
+];
+
+var idx=0;
+var tt=document.getElementById('toggle-track');
+var ct=document.getElementById('consequence-track');
+
+function setHeights(){
+  var tw=document.getElementById('toggle-wrap');
+  var cw=document.getElementById('consequence-wrap');
+  var ti=tt.querySelectorAll('.toggle-item');
+  var ci=ct.querySelectorAll('.consequence-item');
+  if(ti.length>0) tw.style.height=ti[0].offsetHeight+'px';
+  if(ci.length>0) cw.style.height=ci[0].offsetHeight+'px';
+}
+
+window.addEventListener('load',function(){
+  setHeights();
+  setInterval(function(){
+    idx=(idx+1)%problems.length;
+    var h=tt.querySelector('.toggle-item').offsetHeight;
+    tt.style.transform='translateY(-'+(idx*h)+'px)';
+    ct.style.transform='translateY(-'+(idx*h)+'px)';
+  },2800);
+});
+window.addEventListener('resize',setHeights);
+
+/* ── METRIC ANIMATION ── */
+var animated=false;
+var obs=new IntersectionObserver(function(entries){
+  if(entries[0].isIntersecting&&!animated){
+    animated=true;
+    var start=null;
+    document.getElementById('f1').style.width='67%';
+    document.getElementById('f2').style.width='78%';
+    document.getElementById('f3').style.width='85%';
+    function step(ts){
+      if(!start)start=ts;
+      var p=Math.min((ts-start)/1600,1);
+      var e=1-Math.pow(1-p,3);
+      document.getElementById('m1').textContent=Math.round(e*67);
+      document.getElementById('m2').textContent=(e*3.1).toFixed(1);
+      document.getElementById('m3').textContent=Math.round(e*11);
+      if(p<1)requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+},{threshold:0.25});
+obs.observe(document.getElementById('outcomes-grid'));
+</script>
+</body>
+</html>
