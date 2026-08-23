@@ -3,7 +3,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node ./scripts/static-ship-tests.mjs",
+    "test": "node ./scripts/static-ship-tests.mjs && node --test tests/*.test.js",
+    "test:failure-contract": "node --test tests/*.test.js",
     "scan:secrets": "gitleaks detect --no-banner --redact --source . --config .gitleaks.toml",
     "ship:test": "npm run test && npm run build",
     "prepare": "husky"
